@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spectral Microscope - Vidarbha crop stress</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+:root{--bg:#f3f1ea;--ink:#1d2a24;--mute:#66736c;--line:#cfd6cd;--accent:#1f4d3a}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:1fr 460px;height:100vh}
+#maps{display:flex;height:100%}#maps>div{flex:1;height:100%;position:relative}#map2{display:none;border-left:3px solid #fff}
+.tag{position:absolute;z-index:2;top:8px;left:8px;background:#fff;padding:2px 8px;border-radius:3px;font-weight:600;font-size:12px}
+aside{padding:14px 16px;overflow:auto;border-left:1px solid var(--line)}
+h1{font:600 19px/1.2 Georgia,serif;margin:0 0 2px}p.s{margin:0 0 10px;color:var(--mute);font-size:12px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+select,button{font:inherit;padding:5px 9px;border:1px solid var(--line);background:#fff;border-radius:3px}
+button{background:var(--accent);color:#fff;border-color:var(--accent);cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #c9792b;outline-offset:2px}
+#stats{font-size:12px;color:var(--ink);background:#fff;border:1px solid var(--line);padding:6px 8px;border-radius:3px;margin:6px 0}
+#legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin:4px 0}
+#legend i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}
+.grad{height:8px;border-radius:2px;background:linear-gradient(90deg,#1a9850,#fee08b,#d73027);width:100%}
+#info{color:var(--mute);min-height:18px;font-size:12px}
+#why{background:#fff;border-left:4px solid var(--accent);padding:6px 10px;margin:8px 0;font-size:13px}#why ul{margin:4px 0 0 16px;padding:0}#why li{margin:3px 0}
+.chart{height:210px;border-top:1px solid var(--line);margin-top:6px}.panel{background:#fff;border:1px solid var(--line);border-radius:5px;padding:10px;margin:10px 0}.panel h2{font-size:15px;margin:0 0 6px}.muted{color:var(--mute);font-size:12px}.pill{display:inline-block;padding:2px 7px;border-radius:12px;background:#edf2ed;font-size:11px;margin:2px}.panel button.secondary{background:#fff;color:var(--accent)}#assistantAnswer{white-space:pre-wrap;font-size:13px;margin-top:8px}#question{width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;margin:5px 0}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}}
+</style></head><body>
+<div id="maps"><div><div class="tag" id="tagA">Date A</div><div id="map" style="height:100%"></div></div>
+<div id="map2w" style="display:none"><div class="tag" id="tagB">Date B</div><div id="map2" style="height:100%;display:block"></div></div></div>
+<aside>
+<h1>Spectral Microscope</h1><p class="s">Click any pixel: spectrum, history, and why it was flagged.</p>
+<div class="row"><label>Date A <select id="dateA"></select></label>
+<label id="lblB" style="display:none">Date B <select id="dateB"></select></label>
+<label><input type="checkbox" id="cmp"> Compare two dates</label></div>
+<div class="row"><label>Layer <select id="layer"><option value="state">Land state</option><option value="stress">Stress score</option><option value="rgb">True colour (RGB)</option></select></label>
+<label>Opacity <input id="op" type="range" min="0" max="1" step=".05" value=".85"></label></div>
+<div class="row"><button id="brief">Download district brief (PDF)</button></div>
+<div id="stats">Loading area summary...</div><div id="legend"></div>
+<div id="info">No pixel selected.</div><div id="why" style="display:none"></div>
+<div id="spec" class="chart"></div><div id="time" class="chart"></div><div id="wx" class="chart"></div>
+<section class="panel" id="comparePanel"><h2>Before / After Pixel Comparison</h2><div id="compareResult" class="muted">Enable “Compare two dates” and click a map pixel.</div></section>
+<section class="panel"><h2>Future Stress Risk (experimental)</h2><div id="predictionResult" class="muted">Click a map pixel to estimate a trend from its historical observations.</div><div id="predictionChart" style="height:180px"></div></section>
+<section class="panel"><h2>Automatic Stress Alerts</h2><div class="row"><button id="enableAlerts">Enable browser notifications</button><span id="alertStatus" class="muted">In-app alerts are available below.</span></div><div id="alerts"></div></section>
+<section class="panel"><h2>Hindi Voice Assistant</h2><div class="muted">Map par pixel select karke Hindi mein sawaal poochhein.</div><input id="question" placeholder="Yahan likhein: Is area mein stress kyon hai?"><div class="row"><button id="askAssistant">Ask</button><button id="speakQuestion" class="secondary">🎙 Speak Hindi</button><button id="speakAnswer" class="secondary">🔊 सुनें</button></div><div id="assistantAnswer" class="muted">पहले मैप पर कोई पिक्सेल चुनें।</div></section>
+</aside>
+<script>
+const $=id=>document.getElementById(id);
+const COL={1:[46,125,50,255],2:[215,48,39,255],3:[244,162,97,255],4:[141,110,99,255]};
+const NAMES={1:"Normal",2:"Stressed (local anomaly)",3:"Declining (area-wide)",4:"Harvested / fallow"};
+let dates=[],M,M2,last=null,pt=null,syncing=false;
+const style={version:8,sources:{osm:{type:"raster",tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],tileSize:256,attribution:"© OpenStreetMap"}},layers:[{id:"osm",type:"raster",source:"osm"}]};
+function tile(d){const L=$("layer").value;let q;
+ if(L==="stress")q=`url=data/stress_${d}.tif&bidx=1&rescale=0,100&colormap_name=rdylgn_r`;
+ else if(L==="state")q=`url=data/state_${d}.tif&colormap=${encodeURIComponent(JSON.stringify(COL))}`;
+ else q=`url=data/refl_${d}.tif&bidx=4&bidx=3&bidx=2&rescale=0,2200`;
+ return `${location.origin}/cog/tiles/WebMercatorQuad/{z}/{x}/{y}.png?${q}`}
+function setLayer(m,d){if(!m||!m.isStyleLoaded&&!m.loaded())return;
+ if(m.getLayer("cog"))m.removeLayer("cog");if(m.getSource("cog"))m.removeSource("cog");
+ m.addSource("cog",{type:"raster",tiles:[tile(d)],tileSize:256});
+ m.addLayer({id:"cog",type:"raster",source:"cog",paint:{"raster-opacity":+$("op").value}})}
+function mk(id,c,z,date){const m=new maplibregl.Map({container:id,center:c,zoom:z,style});
+ m.on("load",()=>setLayer(m,date()));m.on("click",e=>inspect(e.lngLat,date()));return m}
+function legend(){const L=$("layer").value;
+ $("legend").innerHTML=L==="state"?Object.keys(NAMES).map(k=>`<span><i style="background:rgb(${COL[k].slice(0,3)})"></i>${NAMES[k]}</span>`).join(""):
+ L==="stress"?'<div class="grad"></div><span>0 healthy</span><span>40 flagged</span><span>100 severe</span>':'<span>Sentinel-2 B04/B03/B02 true colour</span>'}
+function refresh(){setLayer(M,$("dateA").value);if($("cmp").checked)setLayer(M2,$("dateB").value);legend();stats();loadAlerts();if(pt)compareSelected();
+ $("tagA").textContent=$("cmp").checked?"A: "+$("dateA").value:$("dateA").value;$("tagB").textContent="B: "+$("dateB").value}
+async function stats(){const d=$("dateA").value;const r=await fetch(`/api/stats?date=${d}`);if(!r.ok)return;const j=await r.json();
+ $("stats").innerHTML=`<b>${d}</b> (hectares): `+Object.entries(j.hectares).map(([k,v])=>`${k}: <b>${v}</b>`).join(" · ")+
+ (d===dates[0]?"<br><i>First date is the baseline: no stress computed.</i>":"")}
+async function inspect(ll,d){pt=ll;const t0=performance.now();
+ const r=await fetch(`/api/spectrum?lat=${ll.lat}&lon=${ll.lng}`);
+ if(!r.ok){$("info").textContent="Click inside the data area.";return}
+ last=await r.json();const ms=(performance.now()-t0).toFixed(0);
+ $("info").innerHTML=`<b>${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</b> | round trip ${ms} ms (server ${last.server_ms} ms)`;
+ plot(d);const e=await(await fetch(`/api/explain?lat=${ll.lat}&lon=${ll.lng}&date=${d}`)).json();
+ $("why").style.display="block";$("why").innerHTML=`<b>${d}: ${e.state_name}</b><ul>${e.lines.map(x=>`<li>${x}</li>`).join("")}</ul>`;
+ await compareSelected();await predictSelected();$("assistantAnswer").textContent="पिक्सेल चुना गया है। अब हिंदी में सवाल पूछें।";
+}
+function plot(d){if(!last)return;const i=last.dates.indexOf(d);
+ Plotly.react("spec",last.dates.map((dd,k)=>({x:last.wavelengths,y:last.refl[k],mode:"lines+markers",name:dd,line:{width:k===i?4:1},opacity:k===i?1:.35})),
+ {title:{text:"Reflectance curve (12 bands)",font:{size:12}},margin:{t:28,l:42,r:6,b:38},xaxis:{title:"Wavelength (nm)"},yaxis:{title:"Reflectance"},legend:{font:{size:9}},paper_bgcolor:"rgba(0,0,0,0)"},{displayModeBar:false});
+ const L=(n,y,c,w)=>({x:last.dates,y,name:n,mode:"lines+markers",line:{color:c,width:w||2}});
+ Plotly.react("time",[L("NDVI",last.ndvi,"#2e7d32"),L("NDRE",last.ndre,"#8e24aa"),L("NDMI",last.ndmi,"#1565c0"),L("Stress/100",last.stress.map(v=>v==null?null:v/100),"#d73027",3)],
+ {title:{text:"Temporal change (blank stress = masked or harvested)",font:{size:12}},margin:{t:28,l:42,r:6,b:38},paper_bgcolor:"rgba(0,0,0,0)",legend:{font:{size:9}}},{displayModeBar:false})}
+async function weather(){const r=await fetch("/api/weather");if(!r.ok){$("wx").innerHTML='<p class="s">Weather not loaded. Run: python -m pipeline.weather</p>';return}
+ const w=await r.json();const tr=[{x:w.time,y:w.rain,type:"bar",name:"Rain (mm)",marker:{color:"#1565c0"}},{x:w.time,y:w.tmax,mode:"lines",name:"Tmax (C)",yaxis:"y2",line:{color:"#d73027"}}];
+ if(w.rh)tr.push({x:w.time,y:w.rh,mode:"lines",name:"Humidity (%)",yaxis:"y2",line:{color:"#8e24aa",dash:"dot"}});
+ Plotly.react("wx",tr,{title:{text:"Weather (Open-Meteo model data)",font:{size:12}},margin:{t:28,l:42,r:36,b:38},yaxis:{title:"mm"},yaxis2:{overlaying:"y",side:"right"},legend:{font:{size:9}},paper_bgcolor:"rgba(0,0,0,0)"},{displayModeBar:false})}
+
+async function compareSelected(){
+ if(!pt || !$("cmp").checked){$("compareResult").textContent='Enable comparison and click a map pixel.';return}
+ const a=$("dateA").value,b=$("dateB").value;
+ const r=await fetch(`/api/compare?lat=${pt.lat}&lon=${pt.lng}&date_a=${a}&date_b=${b}`);
+ if(!r.ok){$("compareResult").textContent='Comparison unavailable for this pixel.';return}
+ const j=await r.json();
+ const fmt=v=>v==null?'masked':v.toFixed(1);
+ $("compareResult").innerHTML=`<b>${a}</b>: ${j.state_a}, stress ${fmt(j.stress_a)} / 100<br><b>${b}</b>: ${j.state_b}, stress ${fmt(j.stress_b)} / 100<br><b>Stress change:</b> ${j.stress_change==null?'not available':(j.stress_change>0?'+':'')+j.stress_change}<br><b>Index change (B − A):</b> NDVI ${j.index_change.ndvi}, NDRE ${j.index_change.ndre}, NDMI ${j.index_change.ndmi}<p class="muted">${j.note}</p>`;
+}
+async function predictSelected(){
+ if(!pt){$("predictionResult").textContent='Click a map pixel first.';return}
+ const r=await fetch(`/api/predict?lat=${pt.lat}&lon=${pt.lng}&horizon_days=30`);
+ const j=await r.json();
+ if(!j.available){$("predictionResult").textContent=j.message;return}
+ $("predictionResult").innerHTML=`<b>${j.target_date}</b>: estimated stress <b>${j.projected_stress}/100</b> · trend ${j.trend_per_day>=0?'+':''}${j.trend_per_day}/day · fit R² ${j.trend_fit_r2}<p class="muted">${j.method}. ${j.warning}</p>`;
+ Plotly.react("predictionChart",[{x:j.history.map(x=>x.date),y:j.history.map(x=>x.stress),mode:"lines+markers",name:"Observed stress"},{x:[j.last_observation_date,j.target_date],y:[j.history[j.history.length-1].stress,j.projected_stress],mode:"lines+markers",name:"Trend projection",line:{dash:"dash"}}],{margin:{t:10,l:38,r:8,b:35},yaxis:{title:"Stress / 100",range:[0,100]},paper_bgcolor:"rgba(0,0,0,0)",legend:{font:{size:9}}},{displayModeBar:false});
+}
+async function loadAlerts(){
+ const d=$("dateA").value;const r=await fetch(`/api/alerts?date=${d}`);if(!r.ok)return;
+ const j=await r.json();$("alerts").innerHTML=`<b>${j.stressed_hectares} ha stressed</b> (${j.stressed_share_percent}% of classified area)<br>`+j.alerts.map(a=>`<p><span class="pill">${a.level}</span> <b>${a.title}</b><br>${a.message}</p>`).join("")+`<p class="muted">${j.threshold_note}</p>`;
+ if("Notification" in window && Notification.permission==="granted"){
+  const key=`${d}:${j.alerts.map(a=>a.title).join("|")}`;
+  if(j.alerts.some(a=>a.level==="warning") && sessionStorage.getItem("lastAlert")!==key){new Notification("Vegetation stress alert",{body:j.alerts.map(a=>a.message).join(" ")});sessionStorage.setItem("lastAlert",key)}
+ }
+}
+async function askAssistant(q){
+ if(!pt){$("assistantAnswer").textContent="पहले मैप पर एक पिक्सेल चुनें।";return}
+ q=q||$("question").value||"इस क्षेत्र की स्थिति बताइए";
+ const r=await fetch("/api/assistant",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,lat:pt.lat,lon:pt.lng,date:$("dateA").value})});
+ const j=await r.json();$("assistantAnswer").textContent=j.answer||j.detail||"उत्तर उपलब्ध नहीं है।";
+}
+function speak(text){
+ if(!("speechSynthesis" in window)){ $("assistantAnswer").textContent="This browser does not support speech synthesis.";return}
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="hi-IN";speechSynthesis.speak(u);
+}
+$("askAssistant").onclick=()=>askAssistant();
+$("speakAnswer").onclick=()=>speak($("assistantAnswer").textContent);
+$("speakQuestion").onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$("assistantAnswer").textContent="Voice input is not supported in this browser. Try Chrome.";return}
+ const rec=new SR();rec.lang="hi-IN";rec.interimResults=false;rec.onresult=e=>{$("question").value=e.results[0][0].transcript;askAssistant(e.results[0][0].transcript)};rec.onerror=()=>{$("assistantAnswer").textContent="Voice input failed. Please allow microphone access or type your question."};rec.start();
+};
+$("enableAlerts").onclick=async()=>{
+ if(!("Notification" in window)){$("alertStatus").textContent="Browser notifications are not supported.";return}
+ const p=await Notification.requestPermission();$("alertStatus").textContent=p==="granted"?"Notifications enabled.":"Notifications not enabled.";loadAlerts();
+};
+
+fetch("/api/meta").then(r=>r.json()).then(m=>{dates=m.dates;
+ for(const s of ["dateA","dateB"])dates.forEach(d=>$(s).add(new Option(d,d)));
+ $("dateA").value=dates[Math.max(1,dates.length-4)];$("dateB").value=dates[dates.length-1];
+ const [w,s,e,n]=m.bbox,c=[(w+e)/2,(s+n)/2];
+ M=mk("map",c,11,()=>$("dateA").value);
+ $("cmp").onchange=()=>{const on=$("cmp").checked;$("map2w").style.display=on?"block":"none";$("map2w").style.flex=on?1:0;$("lblB").style.display=on?"":"none";
+  if(on&&!M2){M2=mk("map2",M.getCenter(),M.getZoom(),()=>$("dateB").value);
+   const sync=(a,b)=>a.on("move",()=>{if(syncing)return;syncing=true;b.jumpTo({center:a.getCenter(),zoom:a.getZoom()});syncing=false});sync(M,M2);sync(M2,M)}
+  setTimeout(()=>{M.resize();M2&&M2.resize();refresh()},50)};
+ for(const id of ["dateA","dateB","layer"])$(id).onchange=()=>{refresh();if(pt&&last)plot($("dateA").value)};
+ $("op").oninput=()=>{for(const m of [M,M2])if(m&&m.getLayer("cog"))m.setPaintProperty("cog","raster-opacity",+$("op").value)};
+ $("brief").onclick=()=>window.open(`/api/brief?date=${$("dateA").value}`);
+ legend();stats();weather();loadAlerts();setInterval(loadAlerts,60000)});
+</script></body></html>

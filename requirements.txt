@@ -1,0 +1,16 @@
+pystac-client
+planetary-computer
+odc-stac
+xarray
+rioxarray
+rasterio
+rio-cogeo
+pyproj
+numpy
+pandas
+scikit-learn
+fastapi
+uvicorn
+titiler.core
+reportlab
+scipy

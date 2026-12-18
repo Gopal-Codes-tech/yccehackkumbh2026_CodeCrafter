@@ -1,29 +1,7 @@
-# Python
-__pycache__/
-*.pyc
 venv/
 .venv/
+__pycache__/
+*.py[cod]
+data/cache/
 .env
-
-# Node
-node_modules/
-dist/
-
-# Environment
-.env.local
-.env.*.local
-
-# Data files
-*.nc
-*.tif
-*.tiff
-*.h5
-*.hdf5
-
-# Cache
-.cache/
-.pytest_cache/
-
-# IDE
-.vscode/
-.idea/
+.DS_Store
